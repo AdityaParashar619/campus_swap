@@ -6,6 +6,41 @@ CampusSwap is a student-run B.Tech project for Samrat Ashok Technological Instit
 
 The faculty demo is manually deployed on AWS. Its teardown target is **December 18, 2026**. Feature development is frozen. Phase 5.0F continuous deployment is **deferred and partially implemented**. See the [release and verification record](docs/DEVOPS_PIPELINE.md#phase-50f-deferred).
 
+## Application Preview
+
+### CampusSwap — Student Ecosystem
+
+![CampusSwap Landing Page](docs/screenshots/landing-page.png)
+
+### Student Marketplace
+
+Discover, search, filter and list campus essentials within the verified student community.
+
+![Marketplace](docs/screenshots/marketplace.png)
+
+### Academic Resources
+
+Access department-specific syllabi, timetables and published academic resources.
+
+![Academic Resources](docs/screenshots/academic-resources.png)
+
+### Interactive Campus Map
+
+Explore campus buildings, hostels, departments and facilities using an interactive map powered by Leaflet and OpenStreetMap.
+
+![Campus Map](docs/screenshots/campus-map.png)
+
+### Responsive Mobile Experience
+
+CampusSwap provides a responsive interface for desktop and mobile browsers.
+
+<img src="docs/screenshots/mobile-dashboard.png" alt="Mobile Dashboard" width="300" />
+
+## Admin Page
+
+CampusSwap provides a admin page, where admin can control or manage the application.
+![Admin Page](docs/screenshots/admin-page.png)
+
 ## What it covers
 
 - Marketplace listings, photos, search and favorites
