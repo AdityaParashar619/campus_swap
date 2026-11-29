@@ -1,34 +1,60 @@
-# API Documentation
+# API reference
 
-The existing `/api` prefix is retained for client compatibility. Authentication endpoints are grouped under `/api/auth`; user and administrative operations reuse existing routes.
+The Express API uses the `/api` prefix. Browser clients send access tokens as `Authorization: Bearer <token>`. Refresh and sign-out use the HttpOnly cookie and require the configured browser Origin. Health endpoints are public.
 
-## Authentication
+Responses typically include `success` with `data` or `message`. Paged endpoints can also include pagination metadata. Errors include an HTTP status, a message and a request ID. See [route declarations](../backend/routes) for exact validation and request fields.
 
-| Method | Path | Access | Behavior |
-| --- | --- | --- | --- |
-| POST | `/api/auth/register/student` (`/register` alias) | Public, rate limited | Validate institution values and queue hashed-password pending OTP payload |
-| POST | `/api/auth/verify-email` | Public, rate limited | Verify six-digit OTP and activate student account |
-| POST | `/api/auth/resend-otp` | Public, rate limited | Rotate pending OTP (60 second cooldown) |
-| POST | `/api/auth/register/alumni` | Public, rate limited | Create pending alumni account and review request |
-| POST | `/api/auth/verify-alumni-email` | Public, rate limited | Verify the pending alumni account email link |
-| POST | `/api/auth/login` | Public, rate limited | Check credentials and account state; sets HttpOnly refresh cookie, returns short-lived access token |
-| POST | `/api/auth/refresh` | Refresh cookie, trusted origin | Rotate refresh session and return short-lived access token |
-| POST | `/api/auth/logout` | Refresh cookie, trusted origin | Revoke current refresh session and clear cookie |
-| POST | `/api/auth/forgot-password` | Public, rate limited | Generic response; sends reset URL via configured provider |
-| POST | `/api/auth/reset-password` | Public, rate limited | Consume single-use expiring reset token and revoke sessions |
+## Identity and health
 
-## Profile
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/live`, `/api/live` | Process liveness |
+| GET | `/health`, `/api/health` | Database readiness |
+| GET | `/api/auth/capabilities` | Reports whether email account flows are enabled |
+| POST | `/api/auth/register/student`, `/api/auth/register` | Validate institutional identity, reserve enrollment and send OTP |
+| POST | `/api/auth/verify-email`, `/api/auth/resend-otp` | Verify or resend the signup code |
+| POST | `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout` | Start, rotate or revoke the browser session |
+| POST | `/api/auth/forgot-password`, `/api/auth/verify-reset-otp`, `/api/auth/reset-password` | Send an inbox code, exchange it for one-use reset authorization, then reset the password |
+| POST | `/api/auth/register/alumni`, `/api/auth/verify-alumni-email` | Start alumni email verification in standard deployments |
+| GET, PATCH | `/api/auth/me` | Retrieve the authenticated profile or edit its allowlisted fields |
+| POST, PATCH | `/api/auth/me/avatar`, `/api/auth/me/password` | Upload an avatar or change the password respectively |
 
-- `GET /api/auth/me`: authenticated self profile and existing feature stats.
-- `PATCH /api/auth/me`: allowlisted profile fields; protected identity/status fields are ignored.
-- `PATCH /api/auth/me/password`: current password plus new password and confirmation; revokes sessions.
+Authentication endpoints apply request and account rate limits where appropriate. Faculty mode disables alumni registration and development mail previews. Ordinary profile updates reject protected identity changes.
 
-## Administration
+## Marketplace and community
 
-- `GET /api/admin/iam/users?q=&role=&status=&page=&limit=` and `GET /api/admin/iam/users/:id`: `users:read`.
-- `PATCH /api/admin/iam/users/:id/status`: `users:manage`; requires `status` and reason.
-- `PATCH /api/admin/iam/users/:id/role`: `users:manage`; role, optional reason, and configured department/club scope for coordinator roles; elevated administrator assignment is super-admin only.
-- `GET /api/admin/iam/verifications/alumni`: `verifications:review`.
-- `PATCH /api/admin/iam/verifications/alumni/:id`: `verifications:review`; decision is `approved` or `rejected`.
+| Method | Path | Behavior and access |
+| --- | --- | --- |
+| GET | `/api/listings`, `/api/listings/:id` | Listing browse and detail. The REST read endpoints are public while the SPA pages require sign-in |
+| POST, PATCH, DELETE | `/api/listings`, `/api/listings/:id` | Create a listing or update/delete an owned listing |
+| GET | `/api/listings/mine`, `/api/listings/saved` | Owned and saved listings |
+| POST, DELETE | `/api/listings/images`, `/api/listings/images/:id` | Upload listing photos or remove an owned pending image |
+| POST, PUT, DELETE | `/api/listings/:id/favorite` | Toggle, add or remove a favorite |
+| GET, POST | `/api/requests` | Browse or submit a community request. Optional authentication on reads controls visibility of protected details |
+| POST, PATCH | `/api/requests/:id/responses`, `/api/requests/:id/status` | Offer help or change request status under ownership rules |
+| GET, POST | `/api/bounties` | Compatibility API for basic bounties. Creation requires sign-in |
+| GET, POST | `/api/notes` | Search, browse or share a note after sign-in |
+| POST | `/api/notes/:id/bookmark` | Toggle a bookmark |
+| GET, POST | `/api/connections` | List or request connections |
+| GET, PATCH | `/api/connections/suggestions`, `/api/connections/students/:userId`, `/api/connections/:id/respond` | Discover students, inspect relationship state or respond to your invitation |
+| GET, POST | `/api/messages/summaries`, `/api/messages/:userId`, `/api/messages` | Read summaries or history, or send a message under chat access rules |
+| GET, PATCH | `/api/notifications`, `/api/notifications/unread-count`, `/api/notifications/:id/read`, `/api/notifications/read-all` | Read notifications or mark your records read |
+| GET, POST | `/api/reports/mine`, `/api/reports` | View your reports or submit a report or feedback |
 
-Responses use the established `{ success, data, message }` envelope. Access JWTs are sent in the `Authorization: Bearer` header by web clients; refresh tokens are cookie-only and never returned in JSON. The refresh endpoint currently requires a browser Origin and HttpOnly cookie; native clients need a separately designed platform-secure refresh transport before use.
+## College services and administration
+
+| Method | Path | Behavior and access |
+| --- | --- | --- |
+| GET | `/api/academic/my-resources` | Program- and semester-matched resources for the authenticated account |
+| GET | `/api/notices`, `/api/notices/:id` | Published notices visible to the caller's audience |
+| GET | `/api/campus-locations`, `/api/campus-locations/:id` | Published campus locations after sign-in |
+| POST, GET | `/api/campus-issues`, `/api/campus-issues/mine`, `/api/campus-issues/:id` | Student-only submission and owner-scoped reads |
+| GET | `/api/campus-issues/:id/evidence/:photoId` | Owner-scoped evidence delivery when enabled |
+| GET, POST, PATCH | `/api/admin/academic-resources`, `/api/admin/academic-resources/:id`, `/api/admin/academic-resources/:id/status` | Manage academic records, publication and review |
+| GET, POST, PATCH, DELETE | `/api/admin/notices` and its detail, attachment, publish and archive routes | Author and publish targeted notices and manage attachments |
+| GET, POST, PATCH | `/api/admin/campus-locations` and its detail, coordinate verification, publish and archive routes | Manage the map catalogue |
+| GET, PATCH, DELETE | `/api/admin/campus-issues` and its detail, status, evidence and test-report routes | Review and respond to issues. Deletion is restricted to qualifying test reports |
+| GET, PATCH | `/api/admin/overview`, `/api/admin/users`, `/api/admin/listings`, `/api/admin/reports` and their actions | Moderation dashboard and permission-gated account, listing and report actions |
+| GET, PATCH | `/api/admin/iam/users`, `/api/admin/iam/verifications/alumni` and their detail/action routes | Permission-gated account status, roles and alumni review |
+
+The legacy moderation administrator can manage campus features through their role checks. IAM role assignment and alumni review use separate permissions.
