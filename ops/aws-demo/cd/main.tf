@@ -85,6 +85,45 @@ resource "aws_ssm_document" "deploy" {
   })
 }
 
+# Keep the existing Session document for operator access and teardown. The CI role cannot open it.
+resource "aws_ssm_document" "release" {
+  name            = "CampusSwapDeployRelease"
+  document_type   = "Command"
+  document_format = "JSON"
+  content = jsonencode({
+    schemaVersion = "2.2"
+    description   = "Run the reviewed CampusSwap faculty deployment script or its read-only probe."
+    parameters = {
+      Mode = {
+        type              = "String"
+        default           = "diagnostic"
+        allowedValues     = ["diagnostic", "deploy"]
+        interpolationType = "ENV_VAR"
+      }
+      Digest = {
+        type              = "String"
+        allowedPattern    = "^sha256:[a-f0-9]{64}$"
+        interpolationType = "ENV_VAR"
+      }
+    }
+    mainSteps = [{
+      name         = "deployRelease"
+      action       = "aws:runShellScript"
+      precondition = { StringEquals = ["platformType", "Linux"] }
+      inputs = {
+        timeoutSeconds = "600"
+        runCommand = [<<-SCRIPT
+          #!/usr/bin/env bash
+          set -euo pipefail
+          printf "%s" "${local.executor_code}" | /usr/bin/base64 --decode |
+            /usr/bin/bash -s -- "$${SSM_Mode:-}" "$${SSM_Digest:-}" "${local.deploy_code}"
+        SCRIPT
+        ]
+      }
+    }]
+  })
+}
+
 resource "aws_iam_role" "deploy" {
   name = "campusswap-demo-deploy"
   assume_role_policy = jsonencode({
@@ -114,24 +153,20 @@ resource "aws_iam_role_policy" "deploy" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid       = "StartOnlyTheDemoInstanceSession"
-        Effect    = "Allow"
-        Action    = "ssm:StartSession"
-        Resource  = "arn:aws:ec2:us-east-1:${var.aws_account_id}:instance/${var.instance_id}"
-        Condition = { BoolIfExists = { "ssm:SessionDocumentAccessCheck" = "true" } }
+        Sid    = "SendOnlyTheReviewedDeploymentCommand"
+        Effect = "Allow"
+        Action = "ssm:SendCommand"
+        Resource = [
+          "arn:aws:ssm:us-east-1:${var.aws_account_id}:document/${aws_ssm_document.release.name}",
+          "arn:aws:ec2:us-east-1:${var.aws_account_id}:instance/${var.instance_id}"
+        ]
       },
       {
-        Sid      = "AllowOnlyTheDeploymentSessionDocument"
-        Effect   = "Allow"
-        Action   = "ssm:StartSession"
-        Resource = aws_ssm_document.deploy.arn
-      },
-      {
-        Sid       = "OpenAndEndOnlyTheCallerSession"
+        Sid       = "ReadRunCommandResultsInUsEast1"
         Effect    = "Allow"
-        Action    = ["ssmmessages:OpenDataChannel", "ssm:TerminateSession"]
-        Resource  = "arn:aws:ssm:us-east-1:${var.aws_account_id}:session/*"
-        Condition = { StringEquals = { "ssm:resourceTag/aws:ssmmessages:session-id" = "$${aws:userid}" } }
+        Action    = "ssm:GetCommandInvocation"
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
       }
     ]
   })

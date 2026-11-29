@@ -167,9 +167,9 @@ jobs:
             defaults.each { |key, value| abort "Unexpected demo default" unless vars.fetch(key) == { "key" => key, "value" => value } }
             inputs.each { |key| abort "Render must prompt for runtime inputs" unless vars.fetch(key) == { "key" => key, "sync" => false } }
           '
-      - name: Test the scoped Session Manager executor
+      - name: Test the scoped Run Command executor
         shell: bash
-        run: bash ops/aws-demo/cd/session.test.sh
+        run: bash ops/aws-demo/cd/run-command.test.sh
       - name: Build and inspect the same-origin image
         id: production-image
         run: bash ops/build-production-image.sh campusswap-ci:local

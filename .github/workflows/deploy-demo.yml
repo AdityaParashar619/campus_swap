@@ -119,12 +119,12 @@ jobs:
           role-duration-seconds: 900
           role-session-name: campusswap-${{ github.run_id }}
           mask-aws-account-id: true
-      - name: Run the scoped Session Manager document
+      - name: Probe and deploy with the scoped Run Command document
         shell: bash
         env:
           INSTANCE: ${{ vars.AWS_INSTANCE_ID }}
           DIGEST: ${{ needs.verify.outputs.digest }}
           AWS_PAGER: ''
         run: |
-          bash ops/aws-demo/cd/run-session.sh diagnostic
-          bash ops/aws-demo/cd/run-session.sh deploy
+          bash ops/aws-demo/cd/run-command.sh diagnostic
+          bash ops/aws-demo/cd/run-command.sh deploy
