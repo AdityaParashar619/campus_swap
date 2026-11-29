@@ -15,6 +15,10 @@
 - Production media settings isolate the faculty namespace at the application layer. Uploads use unique IDs with overwrite protection. Managed modifications and deletions verify the stored owner and namespace. Shared provider credentials still have their provider-side privileges.
 - Deployment secrets live outside the repository, images and Terraform state. CI uses synthetic fixtures and its release scans stay enforced. See [CI and operations](DEVOPS_PIPELINE.md).
 
+## Compose frontend dependency maintenance
+
+The split Compose frontend now installs Alpine 3.24 libxml2 2.13.9-r5. Trivy 0.76.2 cleared the six HIGH findings in 2.13.9-r3 and reported zero HIGH and zero CRITICAL findings in the corrected artifact. Four MEDIUM findings remain. Hosted PR and main CI passed with the existing security gates. The recorded live same-origin digest contains no libxml2. See the [remediation evidence](DEVOPS_PIPELINE.md#phase-50f-deferred).
+
 ## Known limitations
 
 | Area | Current boundary |

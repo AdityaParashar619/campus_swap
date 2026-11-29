@@ -38,7 +38,7 @@ CI uses GitHub-hosted Linux runners, lockfile installs and synthetic fixtures. B
 
 Phase 5.0F is **deferred and partially implemented**. [PR #11](https://github.com/AdityaParashar619/campus_swap/pull/11) remains open and unmerged. It preserves a proposed replacement for the interactive executor using a dedicated Systems Manager Command document and a policy scoped to that document and the existing instance. The Terraform additions and policy update for this replacement were not applied. Its hosted probe and deployment were not dispatched. The [manual runbook](../ops/aws-demo/README.md) remains the operational deployment procedure.
 
-Four jobs passed in [PR #11 CI](https://github.com/AdityaParashar619/campus_swap/actions/runs/46266581537), including frontend, backend, Chromium and Compose validation. The deployment image build and inspection job failed at the **split Compose frontend image** Trivy scan. The scan reported these six HIGH findings in `libxml2` with installed version `2.13.9-r3`.
+Four jobs passed in the historical [PR #11 CI](https://github.com/AdityaParashar619/campus_swap/actions/runs/46266581537), including frontend, backend, Chromium and Compose validation. The deployment image build and inspection job failed at the **split Compose frontend image** Trivy scan. The scan reported these six HIGH findings in `libxml2` with installed version `2.13.9-r3`.
 
 | Finding | Fixed version reported by Trivy |
 | --- | --- |
@@ -49,7 +49,9 @@ Four jobs passed in [PR #11 CI](https://github.com/AdityaParashar619/campus_swap
 | CVE-2026-86142 | `2.13.9-r4` |
 | CVE-2026-86143 | `2.13.9-r4` |
 
-These findings apply to the scanned Compose frontend artifact. That scan does not establish the vulnerability status of the separately built live image. Keep the Trivy gate and the open PR intact during the freeze.
+The pinned Nginx Alpine base supplied the vulnerable package through its XSLT and njs modules. [PR #13](https://github.com/AdityaParashar619/campus_swap/pull/13) retained the base digest and runtime UID 101, and installed Alpine 3.24 libxml2 2.13.9-r5 in the split frontend image. Trivy 0.76.2 confirmed all six findings cleared, with zero HIGH, zero CRITICAL and four MEDIUM findings in the patched image. All [five PR jobs](https://github.com/AdityaParashar619/campus_swap/actions/runs/46294648466) and all [five post-merge main jobs](https://github.com/AdityaParashar619/campus_swap/actions/runs/46295717190) passed, including Trivy.
+
+The separately built same-origin image recorded for the live deployment was inspected by its exact GHCR digest. Its package inventory and runtime files contained no libxml2, so the six findings do not affect that artifact. The fix changes future Compose frontend builds. The live release, CD status and PR #11 remain unchanged.
 
 - **Continuous deployment.** Release verification and OIDC have hosted evidence. The automated execution path has no successful hosted application cutover.
 - **Rollback.** Local simulations exercised the proposed recovery logic. A hosted cross-release rollback has never been verified. The synthetic-only release is ineligible for the faculty database.
@@ -57,4 +59,4 @@ These findings apply to the scanned Compose frontend artifact. That scan does no
 
 ## Future improvements
 
-After the freeze is lifted, review a patched frontend base image and rerun the blocked Trivy gate before reconsidering CD. A separate isolated exercise can validate rollback between two approved faculty-compatible releases. Review log rotation at the next approved maintenance window. Consider shared socket state and rate limits only if the system moves beyond a single application instance.
+After the freeze is lifted and CD is approved for reconsideration, review PR #11 against current main and require a fresh CI run. A separate isolated exercise can validate rollback between two approved faculty-compatible releases. Review log rotation at the next approved maintenance window. Consider shared socket state and rate limits only if the system moves beyond a single application instance.
