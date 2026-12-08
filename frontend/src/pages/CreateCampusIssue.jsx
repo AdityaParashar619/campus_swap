@@ -20,6 +20,14 @@ export default function CreateCampusIssue() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [photos, setPhotos] = useState([]);
+  const [evidenceEnabled, setEvidenceEnabled] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    campusIssueAPI.capabilities(controller.signal)
+      .then(({ data }) => { if (!controller.signal.aborted) setEvidenceEnabled(data.privateEvidenceEnabled === true); })
+      .catch(() => { if (!controller.signal.aborted) setEvidenceEnabled(false); });
+    return () => controller.abort();
+  }, []);
   const [photoError, setPhotoError] = useState('');
   const nextPhotoId = useRef(0);
   const submissionKey = useRef(null);
@@ -110,6 +118,7 @@ export default function CreateCampusIssue() {
           </div>
           <div className="min-w-0 space-y-2 sm:col-span-2">
             <label htmlFor="issue-photos" className="block text-sm font-semibold">Photo evidence (optional)</label>
+            {evidenceEnabled === true ? <>
             <p id="issue-photo-limits" className="text-sm">Up to 3 JPEG, PNG, or WebP photos, 5 MB each.</p>
             <input id="issue-photos" type="file" multiple accept={ISSUE_PHOTO_TYPES.join(',')}
               aria-describedby="issue-photo-limits" className="form-control w-full min-w-0" onChange={selectPhotos} />
@@ -120,6 +129,8 @@ export default function CreateCampusIssue() {
                 setPhotoError('');
               }} />)}
             </ul>}
+            </> : <p role="status" className="text-sm">{evidenceEnabled === null
+              ? 'Checking photo availability…' : 'Private photo uploads are unavailable. You can submit this report without photos.'}</p>}
           </div>
           <div className="space-y-3 sm:col-span-2">
             {error && <p role="alert" className="break-words rounded-lg bg-rose-50 p-3 text-rose-900 dark:bg-rose-950 dark:text-rose-100">{error}</p>}

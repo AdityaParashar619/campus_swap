@@ -20,7 +20,9 @@ Object.assign(process.env, {
 const [{ httpServer }, { default: User }, { default: CampusIssue }] = await Promise.all([
   import('../server.js'), import('../models/User.js'), import('../models/CampusIssue.js')
 ]);
-await mongoose.connect(uri, { serverSelectionTimeoutMS: 5_000 });
+const { connectDB, isDatabaseReady } = await import('../config/db.js');
+await connectDB();
+assert.ok(isDatabaseReady(), 'Browser fixture database is not ready');
 try {
   assert.equal(await User.estimatedDocumentCount(), 0, 'Use a fresh disposable browser database');
   const provider = mockIssueCloudinary();

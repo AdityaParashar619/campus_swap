@@ -5,7 +5,7 @@ import { BadRequest } from '../utils/AppError.js';
 const acceptedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: env.productImageMaxSizeBytes, files: env.productImageMaxCount, fields: 0, parts: env.productImageMaxCount },
+  limits: { fileSize: env.productImageMaxSizeBytes, files: env.productImageMaxCount, fields: 0, parts: env.productImageMaxCount + 1 },
   fileFilter: (_req, file, callback) => callback(acceptedMimeTypes.has(file.mimetype) ? null : new BadRequest('Only JPEG, PNG, and WebP images are supported.'), acceptedMimeTypes.has(file.mimetype))
 }).array('images', env.productImageMaxCount);
 

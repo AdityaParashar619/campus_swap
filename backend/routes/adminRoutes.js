@@ -1,3 +1,4 @@
+import { campusLocationImageUpload } from '../services/campusLocationPhoto.js';
 import express from 'express';
 import {
   getAdminOverview,
@@ -39,9 +40,9 @@ router.post('/notices/:id/archive', noticeAdmin, archiveNotice);
 
 const locationAdmin = requireRole('admin', 'college_admin', 'super_admin');
 router.get('/campus-locations', locationAdmin, listAdminLocations);
-router.post('/campus-locations', locationAdmin, creationLimiter, createLocation);
+router.post('/campus-locations', locationAdmin, creationLimiter, campusLocationImageUpload, createLocation);
 router.get('/campus-locations/:id', locationAdmin, getAdminLocation);
-router.patch('/campus-locations/:id', locationAdmin, updateLocation);
+router.patch('/campus-locations/:id', locationAdmin, creationLimiter, campusLocationImageUpload, updateLocation);
 router.post('/campus-locations/:id/verify-coordinates', locationAdmin, verifyLocation);
 router.post('/campus-locations/:id/publish', locationAdmin, publishLocation);
 router.post('/campus-locations/:id/archive', locationAdmin, archiveLocation);

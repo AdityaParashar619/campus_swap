@@ -4,12 +4,12 @@ import { v2 as cloudinary } from 'cloudinary';
 import mongoose from 'mongoose';
 import sharp from 'sharp';
 import { env } from '../config/env.js';
+import { assetFolder } from '../utils/cloudinaryNamespace.js';
 import { BadRequest, ServiceUnavailable } from '../utils/AppError.js';
 
 export const EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
 export const EVIDENCE_MAX_FILES = 3;
 const maxPixels = 20_000_000;
-const namespace = 'campusswap/campus-issues/evidence';
 const formats = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const cloudinaryType = { type: 'authenticated', resource_type: 'image' };
 
@@ -19,9 +19,13 @@ export function evidenceUnavailable(message = 'Private evidence is temporarily u
   return error;
 }
 
+export function privateEvidenceEnabled() {
+  return process.env.CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED === 'true' &&
+    /^[a-z\d_-]+$/i.test(env.cloudinaryCloudName) && Boolean(env.cloudinaryApiKey && env.cloudinaryApiSecret);
+}
+
 function credentials() {
-  if (process.env.CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED !== 'true' ||
-      !/^[a-z\d_-]+$/i.test(env.cloudinaryCloudName) || !env.cloudinaryApiKey || !env.cloudinaryApiSecret) {
+  if (!privateEvidenceEnabled()) {
     throw evidenceUnavailable('Private evidence storage has not been enabled.');
   }
   return {
@@ -43,7 +47,7 @@ export function isEvidenceMetadata(photo) {
 
 function publicId(issueId, photo) {
   if (!mongoose.isObjectIdOrHexString(issueId) || !isEvidenceMetadata(photo)) throw evidenceUnavailable();
-  return `${namespace}/${issueId}/${photo.storageKey}`;
+  return `${assetFolder('campus-issues/evidence')}/${issueId}/${photo.storageKey}`;
 }
 
 export async function sanitizeIssuePhotos(files) {

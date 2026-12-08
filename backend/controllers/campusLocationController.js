@@ -6,6 +6,8 @@ import { normalizeLocation, parseLocationList, readCoordinateReview, requireFiel
 import { isCampusLocationImageUrl } from '../utils/campusLocationImage.js';
 import { publishedCampusLocationFilter } from '../utils/campusLocationVisibility.js';
 
+import { discardLocationPhoto, uploadLocationPhoto } from '../services/campusLocationPhoto.js';
+
 const publicFields = [...Object.keys(LOCATION_TEXT_LIMITS), 'category', 'latitude', 'longitude', 'buildingCode', 'aliases'];
 const publicView = ({ _id, imageUrl, ...data }) => ({
   id: String(_id),
@@ -42,10 +44,27 @@ export const listStudentLocations = list(false);
 export const getAdminLocation = detail(true);
 export const getStudentLocation = detail(false);
 
+async function saveWithPhoto(location, file) {
+  if (!file) return location.save();
+  await location.validate();
+  const photo = await uploadLocationPhoto(file, location._id);
+  location.imageUrl = photo.url;
+  try { return await location.save(); }
+  catch (error) {
+    try {
+      // After an ambiguous write, keep the image unless the database confirms it is unreferenced.
+      if (!await CampusLocation.exists({ _id: location._id, imageUrl: photo.url })) await discardLocationPhoto(photo, location._id);
+    } catch { console.error('Campus location image cleanup could not be confirmed.'); }
+    throw error;
+  }
+}
+
 export const createLocation = asyncHandler(async (req, res) => {
   const data = normalizeLocation(req.body);
+  if (req.file && data.imageUrl) throw new BadRequest('Choose a photo or an image URL.');
   const admin = req.user.userId;
-  const location = await CampusLocation.create({ ...data, createdBy: admin, updatedBy: admin });
+  const location = new CampusLocation({ ...data, createdBy: admin, updatedBy: admin });
+  await saveWithPhoto(location, req.file);
   res.status(201).json({ success: true, data: location });
 });
 
@@ -60,10 +79,11 @@ const mutate = (change) => asyncHandler(async (req, res) => {
       throw new Conflict('Location changed. Reload it before retrying.');
     }
   }
-  change(location, req.body, req.user.userId);
+  if (req.file && req.body?.imageUrl) throw new BadRequest('Choose a photo or an image URL.');
+  change(location, req.body, req.user.userId, req.file);
   location.updatedBy = req.user.userId;
   try {
-    await location.save();
+    await saveWithPhoto(location, req.file);
   } catch (error) {
     if (error instanceof mongoose.Error.VersionError) throw new Conflict('Location changed. Reload it before retrying.');
     throw error;
@@ -71,8 +91,8 @@ const mutate = (change) => asyncHandler(async (req, res) => {
   res.json({ success: true, data: location });
 });
 
-export const updateLocation = mutate((location, body) => {
-  const data = normalizeLocation(body, true);
+export const updateLocation = mutate((location, body, _admin, file) => {
+  const data = normalizeLocation(body, true, Boolean(file));
   const coordinatesChanged = ['latitude', 'longitude']
     .some((field) => Object.hasOwn(data, field) && data[field] !== location[field]);
   Object.assign(location, data);

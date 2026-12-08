@@ -48,6 +48,7 @@ const uploadBuffer = (buffer, publicId) => new Promise((resolve, reject) => {
     resource_type: 'image', ...(!usesScopedAssets() && { folder: assetFolder('products') }), public_id: publicId, overwrite: false,
     type: 'upload', timeout: 30_000
   }, (error, result) => error ? reject(error) : resolve(result));
+  stream.on('error', reject);
   stream.end(buffer);
 });
 
@@ -100,11 +101,9 @@ export const reserveListingImages = async ({ urls, ownerId, listingId, existingU
   const existingSet = new Set(existingUrls);
   const pendingIds = [];
   for (const url of desired) {
+    if (existingSet.has(url)) continue; // Already present on this caller-owned listing.
     const record = byUrl.get(url);
-    if (!record) {
-      if (usesScopedAssets() || !existingSet.has(url)) throw new BadRequest('One or more image references are not approved uploads.');
-      continue;
-    }
+    if (!record) throw new BadRequest('One or more image references are not approved uploads.');
     if (record.owner.toString() !== ownerId) throw new Forbidden('An image belongs to another user.');
     if (!canModifyImage(record)) throw new Forbidden('Image cannot be modified in this environment.');
     if (record.status === 'pending' && record.expiresAt && record.expiresAt <= new Date()) throw new BadRequest('An image upload has expired.');

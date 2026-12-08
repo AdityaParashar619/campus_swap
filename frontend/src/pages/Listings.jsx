@@ -152,7 +152,10 @@ export default function Listings() {
         savedImages = imageItems.map((image) => image.file ? { key: uploadResponse.data.data[uploadIndex].id, ...uploadResponse.data.data[uploadIndex++], pending: true } : image);
         setImageItems(savedImages);
       }
-      const payload = { ...validation.values, images: savedImages.map((image) => image.url) };
+      const urls = savedImages.map((image) => image.url);
+      const previous = formMode?.listing?.images;
+      const unchanged = previous && previous.length === urls.length && previous.every((url, index) => url === urls[index]);
+      const payload = { ...validation.values, ...(!unchanged && { images: urls }) };
       if (formMode?.listing) await listingAPI.update(formMode.listing._id, payload); else await listingAPI.create(payload);
       showToast(formMode?.listing ? 'Listing updated.' : 'Listing published.', 'success'); closeForm(); setPage(1); await fetchListings({ requestedPage: 1 });
     } catch (error) { setFormErrors({ form: getApiErrorMessage(error, 'Could not save listing.') }); }
