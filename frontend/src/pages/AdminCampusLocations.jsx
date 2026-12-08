@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CampusCoordinatePicker from '../components/CampusCoordinatePicker';
+import { useIssuePhotoUrl } from '../components/CampusIssueEvidence';
 import { Button, PageTransition, PremiumCard } from '../components/ui';
 import Layout from '../layouts/Layout';
 import { adminCampusLocationAPI as locationsAPI, getApiErrorMessage } from '../services/api';
@@ -111,6 +112,11 @@ function LocationEditor({ id, onClose, onMutation }) {
   const [source, setSource] = useState('');
   const [review, setReview] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [photo, setPhoto] = useState(null);
+  const [failedPreview, setFailedPreview] = useState(null);
+  const imageUrl = form.imageUrl.trim();
+  const approvedUrl = /^(https:\/\/(res\.cloudinary\.com|lh3\.googleusercontent\.com|content\.jdmagicbox\.com)\/)/i.test(imageUrl);
+  const preview = useIssuePhotoUrl(photo) || (!photo && approvedUrl ? imageUrl : '');
 
   useEffect(() => {
     const target = reload?.id ?? id;
@@ -122,6 +128,7 @@ function LocationEditor({ id, onClose, onMutation }) {
       if (controller.signal.aborted) return;
       setSaved(data.data);
       setForm(locationToForm(data.data));
+      setPhoto(null);
       setConflicted(false);
       setReview(false);
       setSource('');
@@ -137,7 +144,7 @@ function LocationEditor({ id, onClose, onMutation }) {
 
   const set = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
   const baseline = locationToForm(saved ?? {});
-  const dirty = Object.keys(form).some((key) => form[key] !== baseline[key]);
+  const dirty = Boolean(photo) || Object.keys(form).some((key) => form[key] !== baseline[key]);
   const coordinates = { latitude: readCoordinate(form.latitude, 90), longitude: readCoordinate(form.longitude, 180) };
   const point = validCoordinates(coordinates) ? [coordinates.latitude, coordinates.longitude] : null;
   const changedPoint = saved && Object.keys(coordinates).some((key) => coordinates[key] !== (saved[key] ?? null));
@@ -154,6 +161,7 @@ function LocationEditor({ id, onClose, onMutation }) {
       const { data } = await request();
       setSaved(data.data);
       setForm(locationToForm(data.data));
+      setPhoto(null);
       setReview(false);
       setSource('');
       setMessage({ text: feedback });
@@ -174,15 +182,15 @@ function LocationEditor({ id, onClose, onMutation }) {
     event.preventDefault();
     if (lock.current || conflicted) return;
     try {
-      const payload = buildLocationPayload(form);
-      if (!saved) return void mutate(() => locationsAPI.create(payload), 'Draft saved.');
+      const payload = buildLocationPayload(photo ? { ...form, imageUrl: '' } : form);
+      if (!saved) return void mutate(() => locationsAPI.create(payload, photo), 'Draft saved.');
       const patch = locationChanges(saved, payload);
-      if (!Object.keys(patch).length) {
+      if (!photo && !Object.keys(patch).length) {
         setForm(baseline);
         setMessage({ text: 'No changes to save.' });
         return;
       }
-      void mutate(() => locationsAPI.update(saved._id, patch, saved.__v),
+      void mutate(() => locationsAPI.update(saved._id, patch, saved.__v, photo),
         changedPoint && saved.status === 'published' ? 'Changes saved. Location moved to draft and requires verification.' : 'Changes saved.');
     } catch (error) {
       setMessage({ error: true, text: error.message });
@@ -231,11 +239,31 @@ function LocationEditor({ id, onClose, onMutation }) {
                   Saving changed coordinates clears verification.{saved.status === 'published' && ' This location will move to draft and disappear from the student map.'}
                 </p>}
               </div>
+              <div className="min-w-0 space-y-2 sm:col-span-2">
+                <label htmlFor="campus-location-photo" className="block text-sm font-semibold">Location photo (optional)</label>
+                <input id="campus-location-photo" type="file" accept="image/jpeg,image/png,image/webp"
+                  className="form-control w-full min-w-0" onChange={(event) => {
+                    const next = event.target.files[0];
+                    event.target.value = '';
+                    if (!next) return;
+                    if (!['image/jpeg', 'image/png', 'image/webp'].includes(next.type) || !next.size || next.size > 5 * 1024 * 1024) {
+                      setMessage({ error: true, text: 'Choose a JPEG, PNG, or WebP image up to 5 MB.' });
+                      return;
+                    }
+                    setPhoto(next);
+                    setMessage(null);
+                  }} />
+                {!photo && imageUrl && !approvedUrl && <p role="status">Use a direct HTTPS link from an approved image host.</p>}
+                {photo && <Button type="button" variant="secondary" onClick={() => setPhoto(null)}>Remove selected photo</Button>}
+                {preview && (preview === failedPreview ? <p role="status">Preview unavailable. Check the image or its URL.</p>
+                  : <img src={preview} alt="Location preview" className="max-h-48 max-w-full object-contain"
+                    onError={() => setFailedPreview(preview)} />)}
+              </div>
               <details className="min-w-0 sm:col-span-2">
                 <summary className="cursor-pointer py-2 font-semibold">Advanced Details</summary>
                 <div className="mt-2 grid gap-4 sm:grid-cols-2">
                   {ADVANCED_FIELDS.map(([key, label, maxLength]) => <Field key={key} label={label} maxLength={maxLength} value={form[key]}
-                    onChange={(value) => set(key, value)} {...(key === 'imageUrl' && { 'aria-describedby': 'campus-image-help' })} />)}
+                    onChange={(value) => { if (key === 'imageUrl') setPhoto(null); set(key, value); }} {...(key === 'imageUrl' && { 'aria-describedby': 'campus-image-help' })} />)}
                   <p id="campus-image-help" className="text-sm text-slate-600 dark:text-slate-300">
                     Paste a public, direct HTTPS image link from res.cloudinary.com, lh3.googleusercontent.com, or content.jdmagicbox.com. The image must load without sign-in or a redirect to another host.
                   </p>

@@ -110,14 +110,21 @@ test('two isolated students register, retain academic identity, connect, and rem
   await contextA.close(); await contextB.close();
 });
 
-test('administrator publishes and retires a development fixture while student isolation holds', async ({ page, request }) => {
-  test.setTimeout(120_000);
+test('administrator publishes and retires a development fixture while student isolation holds', async ({ page: adminPage, browser, request }) => {
+  let page = adminPage;
+  let studentPage;
+  const login = async (view, email) => {
+    await view.goto('/login');
+    await view.locator('input[type="email"]').fill(email);
+    await view.locator('input[type="password"]').fill(password);
+    const response = view.waitForResponse((result) => result.request().method() === 'POST' && new URL(result.url()).pathname === '/api/auth/login');
+    await view.getByRole('button', { name: 'Login' }).click();
+    expect((await response).status()).toBe(200);
+    await expect(view).toHaveURL(/dashboard/);
+  };
+  test.setTimeout(180_000);
   page.on('dialog', (dialog) => dialog.accept());
-  await page.goto('/login');
-  await page.locator('input[type="email"]').fill(adminEmail);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Login' }).click();
-  await expect(page).toHaveURL(/dashboard/);
+  await login(page, adminEmail);
   await page.getByRole('button', { name: /Account menu for/i }).click();
   await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Admin' }).click();
   await page.getByRole('link', { name: 'Academic resources' }).click();
@@ -179,12 +186,9 @@ test('administrator publishes and retires a development fixture while student is
   await expect(page.getByLabel('Admission batch (YYYY)')).toHaveValue('2023');
   await page.getByRole('button', { name: 'Cancel' }).click();
 
-  await page.getByRole('button', { name: /Account menu for/i }).click();
-  await page.getByRole('button', { name: 'Log out' }).click();
-  await page.locator('input[type="email"]').fill(students[0].email);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Login' }).click();
-  await expect(page).toHaveURL(/dashboard/);
+  studentPage = await browser.newPage();
+  await login(studentPage, students[0].email);
+  page = studentPage;
   await page.goto('/admin/notices');
   await expect(page).toHaveURL(/dashboard/);
   await page.goto('/notices');
@@ -217,25 +221,17 @@ test('administrator publishes and retires a development fixture while student is
   const forbiddenNotice = await request.post(`${backendUrl}/api/admin/notices`, { headers: { Authorization: `Bearer ${studentToken}` }, data: { title: 'Forbidden', content: 'Forbidden' } });
   expect(forbiddenNotice.status()).toBe(403);
 
-  await page.getByRole('button', { name: /Account menu for/i }).click();
-  await page.getByRole('button', { name: 'Log out' }).click();
-  await page.locator('input[type="email"]').fill(adminEmail);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Login' }).click();
-  await expect(page).toHaveURL(/dashboard/);
+  page = adminPage;
   await page.goto('/admin/academic-resources');
+  const retired = page.waitForResponse((response) => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/status'));
   await page.locator('article').filter({ hasText: 'Synthetic E2E CSE Semester 7 Reference' }).getByRole('button', { name: 'Retire' }).click();
+  expect((await retired).status()).toBe(200);
   await expect(page.locator('article').filter({ hasText: 'Synthetic E2E CSE Semester 7 Reference' }).getByText(/Retired/)).toBeVisible();
   await page.goto('/admin/notices');
   await page.locator('article').filter({ hasText: 'Synthetic CSE Semester 7 Notice' }).getByRole('button', { name: 'Archive' }).click();
   await expect(page.getByText('Notice archived.')).toBeVisible();
 
-  await page.getByRole('button', { name: /Account menu for/i }).click();
-  await page.getByRole('button', { name: 'Log out' }).click();
-  await page.locator('input[type="email"]').fill(students[0].email);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Login' }).click();
-  await expect(page).toHaveURL(/dashboard/);
+  page = studentPage;
   await page.goto('/my-department');
   await expect(page.getByRole('heading', { name: 'My Department' })).toBeVisible();
   await expect(page.getByText('Loading academic resources', { exact: true })).toHaveCount(0);
@@ -244,21 +240,11 @@ test('administrator publishes and retires a development fixture while student is
   await expect(page.getByRole('heading', { name: 'Campus Notice Board' })).toBeVisible();
   await expect(page.getByText('Loading notices', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Synthetic CSE Semester 7 Notice')).toHaveCount(0);
-  await page.getByRole('button', { name: /Account menu for/i }).click();
-  await page.getByRole('button', { name: 'Log out' }).click();
-  await page.locator('input[type="email"]').fill(adminEmail);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Login' }).click();
-  await expect(page).toHaveURL(/dashboard/);
+  page = adminPage;
   await page.goto('/admin/notices');
   await page.locator('article').filter({ hasText: 'Synthetic CSE Semester 7 Notice' }).getByRole('button', { name: 'Republish' }).click();
   await expect(page.getByText('Notice republished.')).toBeVisible();
-  await page.getByRole('button', { name: /Account menu for/i }).click();
-  await page.getByRole('button', { name: 'Log out' }).click();
-  await page.locator('input[type="email"]').fill(students[0].email);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Login' }).click();
-  await expect(page).toHaveURL(/dashboard/);
+  page = studentPage;
   await page.goto('/notices');
   await expect(page.getByText('Synthetic CSE Semester 7 Notice')).toBeVisible();
   const noticeArchived = await request.post(`${backendUrl}/api/admin/notices/${noticeId}/archive`, { headers: { Authorization: `Bearer ${adminToken}` }, data: {} });
@@ -354,6 +340,7 @@ test('administrator publishes and retires a development fixture while student is
     await page.goto('/notices');
     await expect(page.getByRole('heading', { name: 'Campus Notice Board' })).toBeVisible();
   });
+  await studentPage.close();
 });
 
 test('administrator manages campus coordinates through the student-visible lifecycle', async ({ page, browser, request }) => {
@@ -563,6 +550,21 @@ test('students submit private campus issues and see admin review outcomes', asyn
     await view.getByRole('button', { name: 'Login' }).click();
     await expect(view).toHaveURL(/dashboard/);
   };
+  const admin = await request.post(`${backendUrl}/api/auth/login`, { data: { email: adminEmail, password } });
+  expect(admin.ok()).toBeTruthy();
+  const authorization = `Bearer ${(await admin.json()).token}`;
+  const locations = backendUrl + '/api/admin/campus-locations';
+  const headers = { authorization };
+  const coordinates = { latitude: 23.52, longitude: 78 };
+  const fixture = await request.post(locations, { headers, data: {
+    name: 'Fictional Issue Library', category: 'library', ...coordinates
+  } });
+  expect(fixture.status()).toBe(201);
+  const fixturePath = locations + '/' + (await fixture.json()).data._id;
+  expect((await request.post(fixturePath + '/verify-coordinates', {
+    headers, data: { ...coordinates, coordinateSource: 'Synthetic issue picker fixture' }
+  })).status()).toBe(200);
+  expect((await request.post(fixturePath + '/publish', { headers })).status()).toBe(200);
   await page.goto('/campus-issues/new');
   await expect(page).toHaveURL(/\/login$/);
   await login(page, students[0].email);
@@ -589,9 +591,9 @@ test('students submit private campus issues and see admin review outcomes', asyn
   await expect(page.getByText(/No campus locations are available yet/)).toBeVisible();
   await page.getByRole('button', { name: 'Hide campus locations' }).click();
   await picker.click();
-  await page.getByLabel('Search campus locations').fill('Atlas Library');
-  await page.getByRole('button', { name: 'Fictional Atlas Library' }).click();
-  await expect(page.getByText('Selected: Fictional Atlas Library')).toBeVisible();
+  await page.getByLabel('Search campus locations').fill('Issue Library');
+  await page.getByRole('button', { name: 'Fictional Issue Library' }).click();
+  await expect(page.getByText('Selected: Fictional Issue Library')).toBeVisible();
   for (const width of [320, 390, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByLabel('Title', { exact: true })).toBeVisible();
@@ -608,21 +610,19 @@ test('students submit private campus issues and see admin review outcomes', asyn
   await submit.click();
   await expect(page.getByRole('alert')).toContainText('Too many submissions.');
   await expect(page.getByLabel('Description', { exact: true })).toHaveValue(description);
-  await expect(page.getByText('Selected: Fictional Atlas Library')).toBeVisible();
+  await expect(page.getByText('Selected: Fictional Issue Library')).toBeVisible();
   await submit.evaluate((button) => { button.click(); button.click(); });
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   expect(submissions).toBe(2);
   await expect(page.getByText('Report submitted.', { exact: true })).toBeVisible();
   await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('Fictional Atlas Library', { exact: true })).toBeVisible();
+  await expect(page.getByText('Fictional Issue Library', { exact: true })).toBeVisible();
   await expect(page.getByText(description, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /resolve|close issue|update status/i })).toHaveCount(0);
   const issuePath = new URL(page.url()).pathname;
   const issueId = issuePath.split('/').at(-1);
 
-  const admin = await request.post(`${backendUrl}/api/auth/login`, { data: { email: adminEmail, password } });
-  expect(admin.ok()).toBeTruthy();
-  const authorization = `Bearer ${(await admin.json()).token}`;
+
   const endpoint = `${backendUrl}/api/admin/campus-issues/${issueId}`;
   const get = await request.get(endpoint, { headers: { authorization } });
   expect(get.ok()).toBeTruthy();

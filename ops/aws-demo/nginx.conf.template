@@ -40,8 +40,9 @@ server {
         proxy_pass http://127.0.0.1:8080;
     }
 
-    location ~ ^/api/(listings/images|auth/me/avatar)/?$ {
+    location ~ ^/api/(campus-issues|listings/images|auth/me/avatar|admin/campus-locations(?:/[^/]+)?)/?$ {
         client_max_body_size 26m;
+        proxy_read_timeout 165s;
         proxy_pass http://127.0.0.1:8080;
     }
 

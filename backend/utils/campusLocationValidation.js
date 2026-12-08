@@ -20,9 +20,9 @@ export function requireFields(object, allowed) {
   if (unknown.length) throw new BadRequest(`Unexpected fields: ${unknown.join(', ')}`);
 }
 
-export function normalizeLocation(body, partial = false) {
+export function normalizeLocation(body, partial = false, allowEmpty = false) {
   requireFields(body, editable);
-  if (partial && !Object.keys(body).length) throw new BadRequest('At least one editable field is required');
+  if (partial && !allowEmpty && !Object.keys(body).length) throw new BadRequest('At least one editable field is required');
   const data = {};
   for (const [field, limit] of Object.entries(LOCATION_TEXT_LIMITS)) {
     if (!Object.hasOwn(body, field)) continue;

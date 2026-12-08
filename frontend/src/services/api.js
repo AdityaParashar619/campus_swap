@@ -47,7 +47,8 @@ API.interceptors.response.use(
       error?.message ||
       'Request failed';
 
-    error.userMessage = normalizedMessage;
+    error.userMessage = error.response?.status === 413
+      ? 'The upload is too large. Reduce the image size or upload fewer images.' : normalizedMessage;
 
     if (shouldRefreshAfterUnauthorized({ status: error.response?.status, url: error.config?.url || '', retried: error.config?._retried })) {
       error.config._retried = true;
@@ -109,11 +110,12 @@ const loadIssueEvidence = (path, photoId, signal) =>
   API.get(`${path}/evidence/${encodeURIComponent(photoId)}`, { responseType: 'blob', signal });
 
 export const campusIssueAPI = {
+  capabilities: (signal) => API.get('/campus-issues/capabilities', { signal }),
   listMine: (params, signal) => API.get('/campus-issues/mine', { params, signal }),
   get: (id, signal) => API.get(studentIssuePath(id), { signal }),
   evidence: (id, photoId, signal) => loadIssueEvidence(studentIssuePath(id), photoId, signal),
   create: (data, photos = [], submissionKey) => {
-    if (!submissionKey) return API.post('/campus-issues', data);
+    if (!photos.length) return API.post('/campus-issues', data);
     const form = new FormData();
     form.append('issue', JSON.stringify(data));
     form.append('submissionKey', submissionKey);
@@ -144,11 +146,20 @@ const locationVersion = (version) => {
   return { headers: { 'If-Match': `"${version}"` } };
 };
 
+function locationPayload(data, image) {
+  if (!image) return data;
+  const form = new FormData();
+  const { imageUrl: _imageUrl, ...fields } = data;
+  form.append('location', JSON.stringify(fields));
+  form.append('image', image);
+  return form;
+}
+
 export const adminCampusLocationAPI = {
   list: (params, signal) => API.get(adminLocationPath, { params, signal }),
   get: (id, signal) => API.get(locationPath(id), { signal }),
-  create: (data) => API.post(adminLocationPath, data),
-  update: (id, data, version) => API.patch(locationPath(id), data, locationVersion(version)),
+  create: (data, image) => API.post(adminLocationPath, locationPayload(data, image), { timeout: 30_000 }),
+  update: (id, data, version, image) => API.patch(locationPath(id), locationPayload(data, image), { ...locationVersion(version), timeout: 30_000 }),
   verify: (id, data, version) => API.post(`${locationPath(id)}/verify-coordinates`, data, locationVersion(version)),
   publish: (id, version) => API.post(`${locationPath(id)}/publish`, {}, locationVersion(version)),
   archive: (id, version) => API.post(`${locationPath(id)}/archive`, {}, locationVersion(version))
@@ -169,7 +180,7 @@ export const listingAPI = {
   uploadImages: (files) => {
     const data = new FormData();
     files.forEach((file) => data.append('images', file));
-    return API.post('/listings/images', data, { timeout: 60000 });
+    return API.post('/listings/images', data, { timeout: 165_000 });
   },
   deletePendingImage: (id) => API.delete(`/listings/images/${id}`)
 };

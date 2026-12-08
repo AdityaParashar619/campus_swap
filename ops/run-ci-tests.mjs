@@ -71,7 +71,9 @@ function launch(cwd, args, overrides = {}) {
 }
 
 async function ready(name, process, url) {
-  for (let attempt = 0; attempt < 45; attempt++) {
+  const deadline = Date.now() + 60_000;
+  let lastStatus = 'no HTTP response';
+  while (Date.now() < deadline) {
     if (process.child.exitCode !== null || process.child.signalCode) {
       throw new Error(`${name} fixture exited before readiness (${process.child.exitCode ?? process.child.signalCode})`);
     }
@@ -79,12 +81,13 @@ async function ready(name, process, url) {
       const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
       await response.body?.cancel();
       if (response.ok) return;
+      lastStatus = 'HTTP ' + response.status;
     } catch {
       // The fixture may still be binding its port.
     }
     await delay(500);
   }
-  throw new Error(name + ' fixture never became ready');
+  throw new Error(name + ' fixture never became ready (' + lastStatus + ')');
 }
 
 async function stopFixtures() {

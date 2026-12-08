@@ -11,11 +11,12 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const { login } = useAuth();
+  const { login, loading: restoringSession } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (restoringSession || loading) return;
     setLoading(true);
     setError('');
 
@@ -85,7 +86,7 @@ export default function Login() {
             >
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || restoringSession}
                 className="w-full py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 transition disabled:opacity-50"
               >
                 {loading ? 'Logging in...' : 'Login'}

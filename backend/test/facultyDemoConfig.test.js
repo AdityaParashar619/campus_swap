@@ -39,12 +39,17 @@ test('restricted synthetic and explicitly configured faculty demos both start', 
   for (const [env, expected] of [
     [{ ...base, EMAIL_PROVIDER: 'disabled' }, [true, false]],
     [faculty, [true, true]],
+    [{ ...faculty, CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED: 'true' }, [true, true]],
     [{ ...faculty, PILOT_MODE_ENABLED: 'false', PILOT_ALLOWED_EMAILS: '' }, [true, true]]
   ]) {
     const result = readConfiguration(env);
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout.trim().split('\n').at(-1)), expected);
   }
+});
+
+test('synthetic mode still rejects private evidence', () => {
+  assert.notEqual(readConfiguration({ ...base, EMAIL_PROVIDER: 'disabled', CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED: 'true' }).status, 0);
 });
 
 test('faculty configuration rejects unsafe targets, identities, and switches', async (t) => {
@@ -57,7 +62,6 @@ test('faculty configuration rejects unsafe targets, identities, and switches', a
     ['ADMIN_PASSWORD', 'fixture-only'],
     ['ADMIN_BOOTSTRAP_ENABLED', 'true'],
     ['SEED_ON_STARTUP', 'true'],
-    ['CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED', 'true'],
     ['EMAIL_PROVIDER', 'disabled'],
     ['OTP_MOCK_ENABLED', 'true'],
     ['CLOUDINARY_API_SECRET', '']

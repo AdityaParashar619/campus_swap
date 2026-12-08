@@ -2,13 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
+import sharp from 'sharp';
+import { Writable } from 'node:stream';
+import { v2 as cloudinary } from 'cloudinary';
 
 const uri = process.env.CAMPUS_LOCATION_TEST_MONGO_URI;
-test('campus location HTTP lifecycle, visibility, filtering and concurrent edits', { skip: !uri }, async () => {
+test('campus location HTTP lifecycle, visibility, filtering and concurrent edits', { skip: !uri }, async (t) => {
   if (!/^mongodb:\/\/(?:127\.0\.0\.1|localhost):2701[89]\/campusswap_locations_test$/.test(uri)) {
     throw new Error('Use the local disposable E2E MongoDB port and campusswap_locations_test database');
   }
   process.env.NODE_ENV = 'test';
+  process.env.CLOUDINARY_CLOUD_NAME = 'fixture';
+  process.env.CLOUDINARY_API_KEY = 'fixture';
+  process.env.CLOUDINARY_API_SECRET = 'fixture';
   process.env.JWT_SECRET = 'isolated-campus-location-test-secret';
   const [{ createApp }, { default: User }, { default: CampusLocation }, { signAuthToken }] = await Promise.all([
     import('../app.js'), import('../models/User.js'), import('../models/CampusLocation.js'), import('../utils/auth.js')
@@ -54,6 +60,33 @@ test('campus location HTTP lifecycle, visibility, filtering and concurrent edits
     assert.equal((await call(writes, admin, 'POST', { ...fixture, buildingCode: fixture.buildingCode.toUpperCase() })).status, 409);
     const edit = `${writes}/${draft.data._id}`;
     const view = `${reads}/${draft.data._id}`;
+    let uploaded = 0;
+    t.mock.method(cloudinary.uploader, 'upload_stream', (options, callback) => new Writable({
+      write(_data, _encoding, done) { done(); },
+      final(done) {
+        uploaded++;
+        callback(null, { public_id: options.public_id, secure_url: 'https://res.cloudinary.com/fixture/image/upload/v1/' + options.public_id + '.webp' });
+        done();
+      }
+    }));
+    const mapPhoto = new FormData();
+    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: 'white' } }).png().toBuffer();
+    mapPhoto.append('location', '{}');
+    mapPhoto.append('image', new Blob([png], { type: 'image/png' }), 'fixture.png');
+    const editPhoto = (user) => fetch('http://127.0.0.1:' + server.address().port + edit, {
+      method: 'PATCH', body: mapPhoto, headers: {
+        authorization: 'Bearer ' + signAuthToken({ userId: String(user._id), tokenVersion: 0 }),
+        'If-Match': '"' + draft.data.__v + '"'
+      }
+    });
+    assert.equal((await editPhoto(student)).status, 403);
+    const photoResponse = await editPhoto(admin);
+    assert.equal(photoResponse.status, 200);
+    const imageUrl = (await photoResponse.json()).data.imageUrl;
+    assert.match(imageUrl, /\/campus-locations\/.*\.webp$/);
+    assert.equal(uploaded, 1);
+    assert.equal((await editPhoto(admin)).status, 409);
+    assert.equal(uploaded, 1);
     const point = { latitude: 12.5, longitude: -45.75 };
     const review = { ...point, coordinateSource: 'Synthetic integration fixture' };
     const action = (name, data) => call(`${edit}/${name}`, admin, 'POST', data);
@@ -72,6 +105,7 @@ test('campus location HTTP lifecycle, visibility, filtering and concurrent edits
     const visible = await call(view, student);
     assert.equal(visible.status, 200);
     assert.equal(visible.data.latitude, point.latitude);
+    assert.equal(visible.data.imageUrl, imageUrl);
     assert.equal(visible.data.longitude, point.longitude);
     for (const key of ['createdBy', 'updatedBy', 'coordinateVerifiedBy', 'coordinateSource', '__v']) assert.equal(key in visible.data, false);
     const edited = await call(edit, admin, 'PATCH', { description: 'Library fixture' });

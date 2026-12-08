@@ -106,12 +106,13 @@ if (facultyDemoMode && !demoMode) {
   throw new Error('Faculty demonstration requires CAMPUSSWAP_DEMO_MODE=true');
 }
 if (demoMode && (nodeEnv !== 'production' || !serveFrontend || otpMockEnabled || resendTestMode || adminBootstrapEnabled ||
-    process.env.SEED_ON_STARTUP === 'true' || process.env.CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED === 'true')) {
-  throw new Error('Demo deployment requires production same-origin mode without mock mail, evidence, seed or bootstrap');
+    process.env.SEED_ON_STARTUP === 'true')) {
+  throw new Error('Demo deployment requires production same-origin mode without mock mail, seed or bootstrap');
 }
 const syntheticDemoMode = demoMode && !facultyDemoMode;
 if (syntheticDemoMode && (emailProvider !== 'disabled' || resendDomainVerified || resendApiKey || emailFrom || gmailUser || gmailAppPassword ||
-    cloudinaryCloudName || cloudinaryApiKey || cloudinaryApiSecret || pilotModeEnabled)) {
+    cloudinaryCloudName || cloudinaryApiKey || cloudinaryApiSecret || pilotModeEnabled ||
+    process.env.CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED === 'true')) {
   throw new Error('Synthetic demo requires disabled mail, media and pilot registration');
 }
 if (facultyDemoMode && (!/^[a-z0-9._%+-]+@satiengg\.in$/.test(adminEmail) ||
