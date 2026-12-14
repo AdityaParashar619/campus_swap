@@ -163,7 +163,8 @@ const removeFavorite = async (userId, listingId) => {
   if (membership.modifiedCount) {
     await Listing.updateOne(
       { _id: listingId },
-      [{ $set: { favoritesCount: { $max: [0, { $subtract: [{ $ifNull: ['$favoritesCount', 0] }, 1] }] } } }]
+      [{ $set: { favoritesCount: { $max: [0, { $subtract: [{ $ifNull: ['$favoritesCount', 0] }, 1] }] } } }],
+      { updatePipeline: true }
     );
   }
   return { isFavorite: false, changed: Boolean(membership.modifiedCount) };
