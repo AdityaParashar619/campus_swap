@@ -89,8 +89,21 @@ function EmailFlow({ children }) {
 }
 
 function AppContent() {
+  const [recruiterDemo, setRecruiterDemo] = useState(false);
+  useEffect(() => {
+    let active = true;
+    authAPI.capabilities().then(({ data }) => {
+      if (active) setRecruiterDemo(data.recruiterDemoMode === true);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   return (
     <Router>
+      {recruiterDemo && (
+        <aside aria-label="Recruiter demo" className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-950">
+          Recruiter demo · Fictional data · Browsing only. Registration, uploads, and chat sends are disabled.
+        </aside>
+      )}
       <Suspense fallback={<PageLoader label="Loading CampusSwap..." />}>
         <Routes>
           <Route path="/" element={<Landing />} />
