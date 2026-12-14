@@ -8,6 +8,7 @@ import { requireDatabase } from './middleware/databaseMiddleware.js';
 import { errorHandler } from './middleware/errorMiddleware.js';
 import { requestMetaMiddleware } from './middleware/requestMiddleware.js';
 import { securityMiddleware } from './middleware/securityMiddleware.js';
+import { recruiterDemoPolicy } from './middleware/recruiterDemo.js';
 import adminRoutes from './routes/adminRoutes.js';
 import academicRoutes from './routes/academicRoutes.js';
 import authRoutes from './routes/authRoutes.js';
@@ -38,6 +39,10 @@ export const createApp = ({ databaseMiddleware = requireDatabase } = {}) => {
 
   app.use(requestMetaMiddleware);
   app.use(cors(corsOptions));
+  if (env.recruiterDemoMode) {
+    app.use(/^\/admin(?:\/|$)/i, (_req, res) => res.sendStatus(404));
+    app.use('/api', recruiterDemoPolicy);
+  }
   app.use(express.json({ limit: '2mb' }));
   app.use((req, _res, next) => {
     try {

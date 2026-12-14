@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { assetNamespace, facultyAssetNamespace } from '../utils/cloudinaryNamespace.js';
+import { recruiterDatabase } from '../middleware/recruiterDemo.js';
 
 // Resolve the backend's own .env regardless of whether Node starts from the
 // repository root or the backend directory. Compose-provided process vars win.
@@ -18,6 +19,7 @@ for (const key of requiredVars) {
 const nodeEnv = process.env.NODE_ENV || 'development';
 const demoMode = process.env.CAMPUSSWAP_DEMO_MODE === 'true';
 const facultyDemoMode = process.env.CAMPUSSWAP_FACULTY_DEMO_MODE === 'true';
+const recruiterDemoMode = process.env.CAMPUSSWAP_RECRUITER_DEMO_MODE === 'true';
 if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(assetNamespace()) ||
     (facultyDemoMode && assetNamespace() !== facultyAssetNamespace)) {
   throw new Error('Invalid Cloudinary asset namespace for this deployment');
@@ -110,6 +112,9 @@ if (demoMode && (nodeEnv !== 'production' || !serveFrontend || otpMockEnabled ||
   throw new Error('Demo deployment requires production same-origin mode without mock mail, seed or bootstrap');
 }
 const syntheticDemoMode = demoMode && !facultyDemoMode;
+if (recruiterDemoMode && (!syntheticDemoMode || adminEmail || adminPassword || superAdminEmail || superAdminPassword)) {
+  throw new Error('Recruiter demo requires synthetic mode without administrator credentials');
+}
 if (syntheticDemoMode && (emailProvider !== 'disabled' || resendDomainVerified || resendApiKey || emailFrom || gmailUser || gmailAppPassword ||
     cloudinaryCloudName || cloudinaryApiKey || cloudinaryApiSecret || pilotModeEnabled ||
     process.env.CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED === 'true')) {
@@ -147,6 +152,7 @@ if (nodeEnv === 'production') {
   try {
     const parsedMongoUri = new URL(mongoUri);
     const databaseName = parsedMongoUri.pathname.replace(/^\//, '').split('?')[0];
+    if (recruiterDemoMode !== (databaseName === recruiterDatabase)) throw new Error('unsafe recruiter demo target');
     if (facultyDemoMode && databaseName !== 'campusswap_demo') throw new Error('unsafe faculty demo target');
     if (syntheticDemoMode && !/^campusswap_demo(?:_[a-z0-9]+)?$/.test(databaseName)) throw new Error('unsafe demo target');
     if (!['mongodb:', 'mongodb+srv:'].includes(parsedMongoUri.protocol) || !databaseName || /(?:^|_)(?:test|staging)(?:_|$)/i.test(databaseName)) {
@@ -202,6 +208,7 @@ export const env = {
   nodeEnv,
   demoMode,
   facultyDemoMode,
+  recruiterDemoMode,
   serveFrontend,
   port,
   mongoUri,

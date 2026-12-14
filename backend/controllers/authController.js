@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
+import { isRecruiterStudent } from '../middleware/recruiterDemo.js';
 import { env } from '../config/env.js';
 import { assertPilotRegistrationAllowed } from '../utils/pilotAccess.js';
 import { BadRequest, Conflict, Forbidden, InternalError, NotFound, ServiceUnavailable, Unauthorized } from '../utils/AppError.js';
@@ -451,7 +452,8 @@ export const refreshSession = asyncHandler(async (req, res) => {
     throw new Unauthorized('Session unavailable. Please sign in again.');
   }
   const user = await User.findById(session.user);
-  if (!user || user.isBlocked || ['suspended', 'blocked', 'pending'].includes(user.accountStatus)) {
+  if (!user || (env.recruiterDemoMode && !isRecruiterStudent(user)) ||
+    user.isBlocked || ['suspended', 'blocked', 'pending'].includes(user.accountStatus)) {
     await RefreshSession.updateMany({ familyId: session.familyId, revokedAt: null }, { $set: { revokedAt: new Date() } });
     res.clearCookie('refreshToken', { path: '/api/auth' });
     throw new Forbidden('Account is unavailable.');
@@ -490,7 +492,7 @@ const loginLogic = async (req, res, createSession, findUser = (email) => User.fi
   if (!email || !password) throw new BadRequest('Email and password required');
 
   const user = await findUser(normalizeEmail(email));
-  if (!user) throw new Unauthorized('Invalid credentials');
+  if (!user || (env.recruiterDemoMode && !isRecruiterStudent(user))) throw new Unauthorized('Invalid credentials');
 
   if (user.isBlocked || ['blocked', 'suspended', 'pending'].includes(user.accountStatus)) throw new Unauthorized('Invalid credentials');
 

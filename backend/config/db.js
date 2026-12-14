@@ -5,6 +5,7 @@ import Listing from '../models/Listing.js';
 import CampusIssue from '../models/CampusIssue.js';
 import { ServiceUnavailable } from '../utils/AppError.js';
 import { facultyUnexpectedIdentityFilter } from '../utils/institutionalIdentity.js';
+import { isRecruiterStudent, recruiterDatabase, recruiterStudentEmails } from '../middleware/recruiterDemo.js';
 
 mongoose.set('bufferCommands', false);
 
@@ -57,6 +58,16 @@ export const connectDB = async () => {
     const database = mongoose.connection.db;
     if (!database || (env.demoMode && !isDemoDatabase(database.databaseName))) {
       throw new Error('Database target validation failed');
+    }
+    if (env.recruiterDemoMode) {
+      if (database.databaseName !== recruiterDatabase) throw new Error('Recruiter database target validation failed');
+      const users = await database.collection('users').find({}, {
+        projection: { email: 1, role: 1, accountType: 1, permissions: 1 }
+      }).limit(recruiterStudentEmails.length + 1).toArray();
+      if (users.length !== recruiterStudentEmails.length || !users.every(isRecruiterStudent) ||
+        new Set(users.map(({ email }) => email)).size !== recruiterStudentEmails.length) {
+        throw new Error('Recruiter database requires exactly the two restricted synthetic students');
+      }
     }
     await verifyDeploymentIndexes(database);
     if (env.demoMode) {

@@ -41,6 +41,7 @@ io.on('connection', (socket) => {
 
   let lastTypingAt = 0;
   socket.on('typing', async ({ receiverId, isTyping } = {}) => {
+    if (env.recruiterDemoMode) return;
     if (typeof receiverId !== 'string' || !mongoose.isValidObjectId(receiverId) || receiverId === userId || typeof isTyping !== 'boolean') return;
     const now = Date.now();
     if (now - lastTypingAt < 250) return;

@@ -67,7 +67,8 @@ export const toggleBookmarkNote = asyncHandler(async (req, res) => {
       { _id: noteId },
       alreadyBookmarked
         ? [{ $set: { bookmarksCount: { $max: [{ $subtract: [{ $ifNull: ['$bookmarksCount', 0] }, 1] }, 0] } } }]
-        : { $inc: { bookmarksCount: 1 } }
+        : { $inc: { bookmarksCount: 1 } },
+      { updatePipeline: alreadyBookmarked }
     );
   }
 

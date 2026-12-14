@@ -43,7 +43,7 @@ const requireStandardDeployment = (_req, res, next) => {
 };
 
 router.get('/capabilities', (_req, res) => {
-  res.set('Cache-Control', 'no-store').json({ emailFlowsEnabled });
+  res.set('Cache-Control', 'no-store').json({ emailFlowsEnabled, ...(env.recruiterDemoMode ? { recruiterDemoMode: true } : {}) });
 });
 
 router.post('/register', requireEmailFlows, authAttemptLimiter, validateBody(['email']), authAccountAttemptLimiter, registerStudent);

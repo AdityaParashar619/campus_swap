@@ -141,7 +141,8 @@ export const respondToConnectionRequest = asyncHandler(async (req, res) => {
   if (status === 'accepted') {
     await User.updateMany(
       { _id: { $in: [connection.requester, connection.recipient] } },
-      [{ $set: { trustScore: { $min: [100, { $add: ['$trustScore', 2] }] } } }]
+      [{ $set: { trustScore: { $min: [100, { $add: ['$trustScore', 2] }] } } }],
+      { updatePipeline: true }
     );
   }
 
