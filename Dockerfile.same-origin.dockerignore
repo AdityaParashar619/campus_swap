@@ -35,6 +35,7 @@ backend/scripts/**
 !backend/scripts/provisionDemoStudent.js
 !backend/scripts/provisionFacultyDemoAdmin.js
 !backend/scripts/provisionDeploymentIndexes.js
+!backend/scripts/seedRecruiterFixtures.js
 !backend/scripts/seed.js
 !frontend/
 frontend/**
@@ -44,6 +45,9 @@ frontend/**
 !frontend/postcss.config.js
 !frontend/tailwind.config.js
 !frontend/vite.config.js
+!frontend/public/
+frontend/public/**
+!frontend/public/recruiter-study-guide.html
 !frontend/src/
 frontend/src/**
 !frontend/src/**/*.js
