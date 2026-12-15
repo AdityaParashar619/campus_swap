@@ -282,3 +282,38 @@ test('provider environment validation is isolated by selected provider', () => {
   const missingResend = loadEnvironment({ NODE_ENV: 'development', EMAIL_PROVIDER: 'resend', OTP_MOCK_ENABLED: 'false', RESEND_API_KEY: '', EMAIL_FROM: '', RESEND_TEST_MODE: 'false' });
   assert.notEqual(missingResend.status, 0);
 });
+
+test('Brevo sends existing registration and reset codes and sanitizes rejected responses', async () => {
+  const requests = [];
+  let status = 201;
+  const provider = createEmailProvider({
+    configuration: {
+      emailProvider: 'brevo',
+      emailFrom: 'CampusSwap <sender@example.com>',
+      brevoApiKey: 'fixture-key'
+    },
+    logger: { info() {}, warn() {} },
+    fetchImpl: async (url, request) => {
+      requests.push({ url, request });
+      return new Response('private provider payload', { status });
+    }
+  });
+  const input = { to: 'student@example.com', code: '012345' };
+  await provider.sendVerificationCode(input);
+  await provider.sendPasswordResetCode(input);
+  assert.equal(requests.length, 2);
+  for (const { url, request } of requests) {
+    const message = JSON.parse(request.body);
+    assert.equal(url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(request.redirect, 'error');
+    assert.deepEqual(message.sender, { email: 'sender@example.com', name: 'CampusSwap' });
+    assert.deepEqual(message.to, [{ email: input.to }]);
+    assert.match(message.textContent, /012345/);
+  }
+  assert.notEqual(JSON.parse(requests[0].request.body).subject, JSON.parse(requests[1].request.body).subject);
+  status = 429;
+  await assert.rejects(provider.sendVerificationCode(input), {
+    message: 'Email delivery failed.',
+    deliveryCategory: 'brevo_http_429'
+  });
+});
