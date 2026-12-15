@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import addressParser from 'nodemailer/lib/addressparser/index.js';
 import { env } from '../config/env.js';
 import { captureDevelopmentMail } from './devMailCapture.js';
 
@@ -18,7 +19,7 @@ const smtpFailureCategory = (error) => {
   return 'smtp_unknown';
 };
 
-export const createEmailProvider = ({ clientFactory = async (apiKey) => { const { Resend } = await import('resend'); return new Resend(apiKey); }, transportFactory = (options) => nodemailer.createTransport(options), configuration = env, captureMail = captureDevelopmentMail, logger = console } = {}) => {
+export const createEmailProvider = ({ clientFactory = async (apiKey) => { const { Resend } = await import('resend'); return new Resend(apiKey); }, transportFactory = (options) => nodemailer.createTransport(options), configuration = env, fetchImpl = globalThis.fetch, captureMail = captureDevelopmentMail, logger = console } = {}) => {
   let cachedClient;
   let cachedApiKey;
   let cachedTransport;
@@ -61,6 +62,37 @@ export const createEmailProvider = ({ clientFactory = async (apiKey) => { const 
     }
   };
 
+  const sendWithBrevo = async ({ to, subject, html, text }) => {
+    const [sender] = addressParser(configuration.emailFrom || '');
+    if (!sender?.address || !configuration.brevoApiKey) {
+      throw unavailable('Email delivery is not configured.', 'provider_configuration_missing');
+    }
+
+    let status;
+    try {
+      const response = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        redirect: 'error',
+        headers: { 'api-key': configuration.brevoApiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sender: { email: sender.address, ...(sender.name ? { name: sender.name } : {}) },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+          textContent: text
+        }),
+        signal: AbortSignal.timeout(10_000)
+      });
+      status = response.status;
+      await response.body?.cancel();
+    } catch {
+      throw unavailable('Email delivery failed.', 'brevo_transport');
+    }
+    if (status !== 201) {
+      throw unavailable('Email delivery failed.', 'brevo_http_' + status);
+    }
+  };
+
   const send = async ({ to, subject, html, text, purpose, requestId }) => {
     const provider = configuration.emailProvider;
     const log = (level, event, extra = {}) => logger[level](JSON.stringify({ event, provider, purpose, ...(requestId ? { requestId } : {}), ...extra }));
@@ -81,7 +113,8 @@ export const createEmailProvider = ({ clientFactory = async (apiKey) => { const 
         const responseCode = /^([0-9]{3})\b/.exec(String(info.response || ''))?.[1];
         outcome = { result: 'accepted_by_smtp', ...(responseCode ? { smtpResponseCode: Number(responseCode) } : {}) };
       } else {
-        await sendWithResend({ to, subject, html, text });
+        if (provider === 'brevo') await sendWithBrevo({ to, subject, html, text });
+        else await sendWithResend({ to, subject, html, text });
         outcome = { result: 'accepted_by_provider' };
       }
       log('info', provider === 'gmail' ? 'auth_email_smtp_accepted' : 'auth_email_provider_accepted', outcome);
@@ -95,6 +128,7 @@ export const createEmailProvider = ({ clientFactory = async (apiKey) => { const 
   const verifyConnection = async () => {
     try {
       if (configuration.emailProvider === 'gmail') await getTransport().verify();
+      else if (configuration.emailProvider === 'brevo' && configuration.brevoApiKey && configuration.emailFrom) return true;
       else if (configuration.resendApiKey && configuration.emailFrom) return true;
       else throw unavailable('Email delivery is not configured.');
       return true;

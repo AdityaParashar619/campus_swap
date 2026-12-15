@@ -25,6 +25,7 @@ if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(assetNamespace()) ||
   throw new Error('Invalid Cloudinary asset namespace for this deployment');
 }
 const serveFrontend = process.env.SERVE_FRONTEND === 'true';
+const brevoApiKey = process.env.BREVO_API_KEY?.trim() || '';
 const emailProvider = (process.env.EMAIL_PROVIDER || 'resend').trim().toLowerCase();
 const otpMockEnabled = process.env.OTP_MOCK_ENABLED === 'true';
 const resendApiKey = process.env.RESEND_API_KEY || '';
@@ -115,7 +116,7 @@ const syntheticDemoMode = demoMode && !facultyDemoMode;
 if (recruiterDemoMode && (!syntheticDemoMode || adminEmail || adminPassword || superAdminEmail || superAdminPassword)) {
   throw new Error('Recruiter demo requires synthetic mode without administrator credentials');
 }
-if (syntheticDemoMode && (emailProvider !== 'disabled' || resendDomainVerified || resendApiKey || emailFrom || gmailUser || gmailAppPassword ||
+if (syntheticDemoMode && (emailProvider !== 'disabled' || brevoApiKey || resendDomainVerified || resendApiKey || emailFrom || gmailUser || gmailAppPassword ||
     cloudinaryCloudName || cloudinaryApiKey || cloudinaryApiSecret || pilotModeEnabled ||
     process.env.CAMPUS_ISSUE_PRIVATE_EVIDENCE_ENABLED === 'true')) {
   throw new Error('Synthetic demo requires disabled mail, media and pilot registration');
@@ -124,8 +125,12 @@ if (facultyDemoMode && (!/^[a-z0-9._%+-]+@satiengg\.in$/.test(adminEmail) ||
     (pilotModeEnabled && pilotAllowedEmails.includes(adminEmail)) || adminPassword || superAdminEmail || superAdminPassword)) {
   throw new Error('Faculty demonstration requires a separate SATI administrator email, with no bootstrap credentials');
 }
-if (!syntheticDemoMode && !['gmail', 'resend'].includes(emailProvider)) throw new Error('EMAIL_PROVIDER must be either gmail or resend');
-if (emailProvider === 'gmail') {
+if (!syntheticDemoMode && !['gmail', 'brevo', 'resend'].includes(emailProvider)) throw new Error('EMAIL_PROVIDER must be gmail, brevo, or resend');
+if (emailProvider === 'brevo') {
+  if (!brevoApiKey || !validSenderAddress || otpMockEnabled) {
+    throw new Error('Brevo requires BREVO_API_KEY, valid EMAIL_FROM, and OTP_MOCK_ENABLED=false');
+  }
+} else if (emailProvider === 'gmail') {
   if (!gmailUser || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmailUser) || !gmailAppPassword || gmailAppPassword.length < 16 || !validSenderAddress) {
     throw new Error('Gmail email delivery requires valid GMAIL_USER, a 16-character GMAIL_APP_PASSWORD, and a valid EMAIL_FROM');
   }
@@ -244,6 +249,7 @@ export const env = {
   resendDomainVerified,
   emailFrom,
   emailProvider,
+  brevoApiKey,
   gmailUser,
   gmailAppPassword,
   otpTtlMinutes,
